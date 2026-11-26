@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.runners.MockitoJUnitRunner;
 import org.springframework.data.domain.Page;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.mosip.registration.processor.core.workflow.dto.FilterInfo;
 import io.mosip.registration.processor.core.workflow.dto.PaginationInfo;
@@ -127,6 +128,73 @@ public class RegistrationStatusDaoTest {
 		
 		int count = registrationStatusDao.getUnProcessedPacketsCount(6000, 4, statusList, excludeStageNames);
 		assertEquals(count, entityCount);
+	}
+
+	@Test
+	public void testgetUnProcessedPacketsKeepsAwaitingManualAdjudicationByDefault() {
+		List<String> statusList = new ArrayList<>();
+		statusList.add("IN_PROGRESS");
+		List<String> excludeStageNames = new ArrayList<>();
+		excludeStageNames.add("PacketReceiverStage");
+		registrationStatusDao.getUnProcessedPackets(2, 60000, 4, statusList, excludeStageNames);
+		Mockito.verify(registrationStatusRepositary).getUnProcessedPackets(Matchers.any(), Matchers.any(),
+				Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any());
+		Mockito.verify(registrationStatusRepositary, Mockito.never())
+				.getUnProcessedPacketsExcludingAwaitingManualAdjudication(Matchers.any(), Matchers.any(),
+						Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any());
+	}
+
+	@Test
+	public void testgetUnProcessedPacketsExcludesAwaitingManualAdjudicationWhenEnabled() {
+		ReflectionTestUtils.setField(registrationStatusDao, "excludeAwaitingManualAdjudication", true);
+		Mockito.when(registrationStatusRepositary.getUnProcessedPacketsExcludingAwaitingManualAdjudication(
+				Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.eq("INQUEUE")))
+				.thenReturn(list);
+		List<String> statusList = new ArrayList<>();
+		statusList.add("IN_PROGRESS");
+		List<String> excludeStageNames = new ArrayList<>();
+		excludeStageNames.add("PacketReceiverStage");
+		List<RegistrationStatusEntity> rEntityList = registrationStatusDao.getUnProcessedPackets(2, 60000, 4,
+				statusList, excludeStageNames);
+		assertEquals(list, rEntityList);
+		Mockito.verify(registrationStatusRepositary, Mockito.never()).getUnProcessedPackets(Matchers.any(),
+				Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any());
+	}
+
+	@Test
+	public void testgetUnProcessedPacketCountExcludesAwaitingManualAdjudicationWhenEnabled() {
+		ReflectionTestUtils.setField(registrationStatusDao, "excludeAwaitingManualAdjudication", true);
+		Mockito.when(registrationStatusRepositary.getUnProcessedPacketsCountExcludingAwaitingManualAdjudication(
+				Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any(), Matchers.eq("INQUEUE")))
+				.thenReturn(3);
+		List<String> statusList = new ArrayList<>();
+		statusList.add("IN_PROGRESS");
+		List<String> excludeStageNames = new ArrayList<>();
+		excludeStageNames.add("PacketReceiverStage");
+		int count = registrationStatusDao.getUnProcessedPacketsCount(6000, 4, statusList, excludeStageNames);
+		assertEquals(3, count);
+		Mockito.verify(registrationStatusRepositary, Mockito.never()).getUnProcessedPacketsCount(Matchers.any(),
+				Matchers.any(), Matchers.any(), Matchers.any(), Matchers.any());
+	}
+
+	@Test
+	public void testgetResumablePacketsKeepsAwaitingManualAdjudicationByDefault() {
+		registrationStatusDao.getResumablePackets(2);
+		Mockito.verify(registrationStatusRepositary).getResumablePackets(Matchers.eq("RESUMABLE"), Matchers.eq(2));
+		Mockito.verify(registrationStatusRepositary, Mockito.never())
+				.getResumablePacketsExcludingAwaitingManualAdjudication(Matchers.any(), Matchers.any(),
+						Matchers.any());
+	}
+
+	@Test
+	public void testgetResumablePacketsExcludesAwaitingManualAdjudicationWhenEnabled() {
+		ReflectionTestUtils.setField(registrationStatusDao, "excludeAwaitingManualAdjudication", true);
+		Mockito.when(registrationStatusRepositary.getResumablePacketsExcludingAwaitingManualAdjudication(
+				Matchers.eq("RESUMABLE"), Matchers.eq(2), Matchers.eq("INQUEUE"))).thenReturn(list);
+		List<RegistrationStatusEntity> rEntityList = registrationStatusDao.getResumablePackets(2);
+		assertEquals(list, rEntityList);
+		Mockito.verify(registrationStatusRepositary, Mockito.never()).getResumablePackets(Matchers.any(),
+				Matchers.any());
 	}
 	
 	@Test

@@ -55,11 +55,23 @@ public interface RegistrationRepositary<T extends BaseRegistrationEntity, E> ext
 	
 	@Query("SELECT COUNT(*) FROM RegistrationStatusEntity registration WHERE registration.latestTransactionStatusCode IN :status AND registration.regProcessRetryCount<=:reprocessCount AND registration.latestTransactionTimes<:timeDifference AND registration.statusCode  NOT IN :statusCodes AND registration.registrationStageName NOT IN :excludeStageNames")
 	public int getUnProcessedPacketsCount(@Param("status") List<String> status,@Param("reprocessCount") Integer reprocessCount,@Param("timeDifference") LocalDateTime timeDifference,@Param("statusCodes") List<String> statusCodes,@Param("excludeStageNames") List<String> excludeStageNames);
+
+	/** Unprocessed packets, excluding those awaiting a manual adjudication decision. */
+	@Query(value ="SELECT * FROM registration r WHERE r.latest_trn_status_code IN :status AND r.reg_process_retry_count<=:reprocessCount AND r.latest_trn_dtimes <:timeDifference AND r.status_code NOT IN :statusCodes AND r.reg_stage_name NOT IN :excludeStageNames AND NOT EXISTS (SELECT 1 FROM reg_manual_verification mv WHERE mv.reg_id = r.reg_id AND mv.workflow_instance_id = r.workflow_instance_id AND mv.status_code = :awaitingVerificationStatusCode) LIMIT :fetchSize ", nativeQuery = true)
+	public List<RegistrationStatusEntity> getUnProcessedPacketsExcludingAwaitingManualAdjudication(@Param("status") List<String> status,@Param("reprocessCount") Integer reprocessCount,@Param("timeDifference") LocalDateTime timeDifference,@Param("statusCodes") List<String> statusCodes,@Param("fetchSize") Integer fetchSize,@Param("excludeStageNames") List<String> excludeStageNames,@Param("awaitingVerificationStatusCode") String awaitingVerificationStatusCode);
+
+	/** Count of unprocessed packets, excluding those awaiting a manual adjudication decision. */
+	@Query(value ="SELECT COUNT(*) FROM registration r WHERE r.latest_trn_status_code IN :status AND r.reg_process_retry_count<=:reprocessCount AND r.latest_trn_dtimes <:timeDifference AND r.status_code NOT IN :statusCodes AND r.reg_stage_name NOT IN :excludeStageNames AND NOT EXISTS (SELECT 1 FROM reg_manual_verification mv WHERE mv.reg_id = r.reg_id AND mv.workflow_instance_id = r.workflow_instance_id AND mv.status_code = :awaitingVerificationStatusCode)", nativeQuery = true)
+	public int getUnProcessedPacketsCountExcludingAwaitingManualAdjudication(@Param("status") List<String> status,@Param("reprocessCount") Integer reprocessCount,@Param("timeDifference") LocalDateTime timeDifference,@Param("statusCodes") List<String> statusCodes,@Param("excludeStageNames") List<String> excludeStageNames,@Param("awaitingVerificationStatusCode") String awaitingVerificationStatusCode);
 	
 	@Query(value ="SELECT * FROM registration r WHERE r.status_code IN :statusCodes AND r.resume_timestamp < now() AND r.default_resume_action is NOT NULL order by r.upd_dtimes LIMIT :fetchSize ", nativeQuery = true)
 	public List<RegistrationStatusEntity> getActionablePausedPackets(@Param("statusCodes") List<String> statusCodes,@Param("fetchSize") Integer fetchSize);
 
 	@Query(value ="SELECT * FROM registration r WHERE r.status_code =:statusCode  order by r.upd_dtimes LIMIT :fetchSize ", nativeQuery = true)
 	public List<RegistrationStatusEntity> getResumablePackets(@Param("statusCode") String statusCode,@Param("fetchSize") Integer fetchSize);
+
+	/** Resumable packets, excluding those awaiting a manual adjudication decision. */
+	@Query(value ="SELECT * FROM registration r WHERE r.status_code =:statusCode AND NOT EXISTS (SELECT 1 FROM reg_manual_verification mv WHERE mv.reg_id = r.reg_id AND mv.workflow_instance_id = r.workflow_instance_id AND mv.status_code = :awaitingVerificationStatusCode) order by r.upd_dtimes LIMIT :fetchSize ", nativeQuery = true)
+	public List<RegistrationStatusEntity> getResumablePacketsExcludingAwaitingManualAdjudication(@Param("statusCode") String statusCode,@Param("fetchSize") Integer fetchSize,@Param("awaitingVerificationStatusCode") String awaitingVerificationStatusCode);
 }
 
