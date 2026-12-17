@@ -293,4 +293,46 @@ public class ReprocessorVerticleTest {
 
 	}
 
+	private InternalRegistrationStatusDto processOneResumablePacket() {
+		List<InternalRegistrationStatusDto> dtolist = new ArrayList<>();
+		InternalRegistrationStatusDto registrationStatusDto = new InternalRegistrationStatusDto();
+		registrationStatusDto.setRegistrationId("2018701130000410092018110735");
+		registrationStatusDto.setRegistrationType(RegistrationType.NEW.toString());
+		registrationStatusDto.setRegistrationStageName("PacketValidatorStage");
+		registrationStatusDto.setReProcessRetryCount(0);
+		registrationStatusDto.setStatusCode(RegistrationStatusCode.RESUMABLE.toString());
+		registrationStatusDto.setLatestTransactionStatusCode(RegistrationTransactionStatusCode.REPROCESS.toString());
+		dtolist.add(registrationStatusDto);
+		Mockito.when(registrationStatusService.getResumablePackets(anyInt())).thenReturn(dtolist);
+		Mockito.when(
+				registrationStatusService.getUnProcessedPackets(anyInt(), anyLong(), anyInt(), anyList(), anyList()))
+				.thenReturn(new ArrayList<>());
+		reprocessorVerticle.process(dto);
+		Mockito.verify(registrationStatusService).updateRegistrationStatusForWorkflowEngine(
+				Mockito.eq(registrationStatusDto), Mockito.any(), Mockito.any());
+		return registrationStatusDto;
+	}
+
+	@Test
+	public void testResumedPacketStaysResumableByDefault() {
+		InternalRegistrationStatusDto resumed = processOneResumablePacket();
+		assertEquals(RegistrationStatusCode.RESUMABLE.toString(), resumed.getStatusCode());
+	}
+
+	@Test
+	public void testResumedPacketIsMarkedProcessingWhenEnabled() {
+		ReflectionTestUtils.setField(reprocessorVerticle, "markResumedPacketsProcessing", true);
+		InternalRegistrationStatusDto resumed = processOneResumablePacket();
+		assertEquals(RegistrationStatusCode.PROCESSING.toString(), resumed.getStatusCode());
+		assertEquals(RegistrationTransactionStatusCode.REPROCESS.toString(), resumed.getLatestTransactionStatusCode());
+	}
+
+	@Test
+	public void testRetryLimitStillWinsOverResumedProcessing() {
+		ReflectionTestUtils.setField(reprocessorVerticle, "markResumedPacketsProcessing", true);
+		ReflectionTestUtils.setField(reprocessorVerticle, "reprocessCount", 0);
+		InternalRegistrationStatusDto resumed = processOneResumablePacket();
+		assertEquals(RegistrationStatusCode.REPROCESS_FAILED.toString(), resumed.getStatusCode());
+	}
+
 }

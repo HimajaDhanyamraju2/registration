@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +35,13 @@ public class RegistrationStatusDao {
 	/** The registration status repositary. */
 	@Autowired
 	RegistrationRepositary<RegistrationStatusEntity, String> registrationStatusRepositary;
+
+	/** When true, packets awaiting a manual adjudication decision are not reprocessed. */
+	@Value("${mosip.registration.processor.reprocessor.exclude-awaiting-manual-adjudication:true}")
+	private boolean excludeAwaitingManualAdjudication;
+
+	/** Manual verification status of a request waiting for a decision. */
+	private static final String MANUAL_VERIFICATION_INQUEUE_STATUS = "INQUEUE";
 
 	/** The Constant AND. */
 	public static final String AND = "AND";
@@ -201,6 +209,10 @@ public class RegistrationStatusDao {
 		statusCodes.add(RegistrationStatusCode.FAILED.toString());
 		statusCodes.add(RegistrationStatusCode.PROCESSED.toString());
 
+		if (excludeAwaitingManualAdjudication) {
+			return registrationStatusRepositary.getUnProcessedPacketsExcludingAwaitingManualAdjudication(status,
+					reprocessCount, timeDifference, statusCodes, fetchSize, excludeStageNames, MANUAL_VERIFICATION_INQUEUE_STATUS);
+		}
 		return registrationStatusRepositary.getUnProcessedPackets(status, reprocessCount, timeDifference, 
 			statusCodes, fetchSize, excludeStageNames);
 	}
@@ -210,6 +222,10 @@ public class RegistrationStatusDao {
 		LocalDateTime timeDifference = LocalDateTime.now().minusSeconds(elapseTime);
 		List<String> statusCodes=new ArrayList<>();
 		statusCodes.add(RegistrationStatusCode.PAUSED.toString());
+		if (excludeAwaitingManualAdjudication) {
+			return registrationStatusRepositary.getUnProcessedPacketsCountExcludingAwaitingManualAdjudication(status,
+					reprocessCount, timeDifference, statusCodes, excludeStageNames, MANUAL_VERIFICATION_INQUEUE_STATUS);
+		}
 		return registrationStatusRepositary.getUnProcessedPacketsCount(status, reprocessCount, timeDifference, 
 			statusCodes, excludeStageNames);
 	}
@@ -242,6 +258,10 @@ public class RegistrationStatusDao {
 
 	public List<RegistrationStatusEntity> getResumablePackets(Integer fetchSize) {
 
+		if (excludeAwaitingManualAdjudication) {
+			return registrationStatusRepositary.getResumablePacketsExcludingAwaitingManualAdjudication(
+					RegistrationStatusCode.RESUMABLE.toString(), fetchSize, MANUAL_VERIFICATION_INQUEUE_STATUS);
+		}
 		return registrationStatusRepositary.getResumablePackets(RegistrationStatusCode.RESUMABLE.toString(), fetchSize);
 	}
 }

@@ -96,6 +96,10 @@ public class ReprocessorVerticle extends MosipVerticleAPIManager {
 	@Value("#{'${registration.processor.reprocess.restart-trigger-filter}'.split(',')}")
 	private List<String> reprocessRestartTriggerFilter;
 
+	/** When true, a resumed packet is marked PROCESSING after it is sent for reprocessing. */
+	@Value("${mosip.registration.processor.reprocessor.mark-resumed-packets-processing:false}")
+	private boolean markResumedPacketsProcessing;
+
 	/** The is transaction successful. */
 	boolean isTransactionSuccessful;
 
@@ -414,6 +418,9 @@ public class ReprocessorVerticle extends MosipVerticleAPIManager {
 		dto.setReProcessRetryCount(reprocessRetryCount);
 		dto.setLatestTransactionStatusCode(RegistrationTransactionStatusCode.REPROCESS.toString());
 		dto.setLatestTransactionTypeCode(RegistrationTransactionTypeCode.PACKET_REPROCESS.toString());
+		if (markResumedPacketsProcessing && RegistrationStatusCode.RESUMABLE.toString().equals(dto.getStatusCode())) {
+			dto.setStatusCode(RegistrationStatusCode.PROCESSING.toString());
+		}
 	}
 	
 	

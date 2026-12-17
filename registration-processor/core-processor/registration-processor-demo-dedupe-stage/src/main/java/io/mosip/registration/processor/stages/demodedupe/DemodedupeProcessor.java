@@ -491,7 +491,7 @@ public class DemodedupeProcessor {
 
 		object.setIsValid(Boolean.FALSE);
 		registrationStatusDto.setStatusCode(RegistrationStatusCode.PAUSED.name());
-		registrationStatusDto.setLatestTransactionStatusCode(RegistrationTransactionStatusCode.FAILED.toString());
+		registrationStatusDto.setLatestTransactionStatusCode(RegistrationTransactionStatusCode.IN_PROGRESS.toString());
 		StatusUtil statusUtil = sigaUnavailable ? StatusUtil.SIGA_SERVICE_UNAVAILABLE : StatusUtil.SIGA_RECORD_NOT_FOUND;
 		PlatformErrorMessages errorMessage = sigaUnavailable ? PlatformErrorMessages.RPR_DEMO_SIGA_SERVICE_UNAVAILABLE
 				: PlatformErrorMessages.RPR_DEMO_SIGA_RECORD_NOT_FOUND;
