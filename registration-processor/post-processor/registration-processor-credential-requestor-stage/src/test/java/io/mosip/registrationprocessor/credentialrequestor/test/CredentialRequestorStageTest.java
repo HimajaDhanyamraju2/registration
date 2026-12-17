@@ -1,5 +1,6 @@
 package io.mosip.registrationprocessor.credentialrequestor.test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,6 +60,7 @@ import io.mosip.registration.processor.core.idrepo.dto.VidsInfosDTO;
 import io.mosip.registration.processor.core.packet.dto.Identity;
 import io.mosip.registration.processor.core.spi.eventbus.EventHandler;
 import io.mosip.registration.processor.core.spi.restclient.RegistrationProcessorRestClientService;
+import io.mosip.registration.processor.core.util.MessageBusUtil;
 import io.mosip.registration.processor.core.util.PropertiesUtil;
 import io.mosip.registration.processor.packet.storage.utils.Utilities;
 import io.mosip.registration.processor.credentialrequestor.stage.CredentialRequestorStage;
@@ -312,7 +314,21 @@ public class CredentialRequestorStageTest {
 		assertTrue(result.getIsValid());
 		assertFalse(result.getInternalError());
 	}
-	
+
+	@Test
+	public void testStageNameMapsToPrintingBus() {
+		MessageDTO dto = new MessageDTO();
+		dto.setRid("1234567890987654321");
+		dto.setReg_type(RegistrationType.NEW.name());
+
+		stage.process(dto);
+
+		// the reprocessor resends to <MessageBusUtil(reg_stage_name)>-bus-in, which must be the bus this stage consumes
+		assertEquals("PrintingStage", registrationStatusDto.getRegistrationStageName());
+		assertEquals(MessageBusAddress.PRINTING_BUS_IN.getAddress(),
+				MessageBusUtil.getMessageBusAdress(registrationStatusDto.getRegistrationStageName()) + "-bus-in");
+	}
+
 
 	@Test
 	public void testPrintStageFailure() throws ApisResourceAccessException {

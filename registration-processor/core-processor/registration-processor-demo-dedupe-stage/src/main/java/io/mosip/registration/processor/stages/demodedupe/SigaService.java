@@ -78,8 +78,11 @@ public class SigaService {
 	 * packet for manual verification in that case rather than proceed with the local dedupe
 	 * check.
 	 *
-	 * @throws ApisResourceAccessException if the SIGA API keeps failing after retries are
-	 *             exhausted, so the caller can route the packet for automatic reprocessing
+	 * @throws SigaUnavailableException if the SIGA API keeps failing (unreachable, timeout,
+	 *             any error other than 404) after retries are exhausted, so the caller can
+	 *             route the packet for manual verification
+	 * @throws ApisResourceAccessException if reading the applicant's fields from the packet
+	 *             fails (not a SIGA problem - the caller should reprocess)
 	 */
 	public boolean isVerified(String registrationId, String process)
 			throws ApisResourceAccessException, PacketManagerException, JsonProcessingException, IOException {
@@ -160,18 +163,12 @@ public class SigaService {
 	}
 
 	private boolean callSigaWithRetry(String registrationId, String firstName, String lastName, String gender,
-			String birthDate, String placeOfBirth) throws ApisResourceAccessException {
+			String birthDate, String placeOfBirth) throws SigaUnavailableException {
 		List<String> queryParamNames = Arrays.asList("firstName", "lastName", "gender", "birthDate", "placeOfBirth");
 		List<Object> queryParamValues = Arrays.asList(firstName, lastName, gender, birthDate, placeOfBirth);
 
 		ApisResourceAccessException lastException = null;
 		for (int attempt = 1; attempt <= sigaMaxRetries; attempt++) {
-			// TODO: remove before production
-			regProcLogger.info(LoggerFileConstant.SESSIONID.toString(),
-					LoggerFileConstant.REGISTRATIONID.toString(), registrationId,
-					"SigaService::isVerified():: calling SIGA API (attempt " + attempt + ") url=" + sigaUrl
-							+ " | firstName=" + firstName + " lastName=" + lastName + " gender=" + gender
-							+ " birthDate=" + birthDate + " placeOfBirth=" + placeOfBirth);
 			try {
 				SigaResponseDto response = (SigaResponseDto) restClientService.getApi(sigaUrl, null,
 						queryParamNames, queryParamValues, SigaResponseDto.class);
@@ -198,7 +195,7 @@ public class SigaService {
 						Thread.sleep(sigaRetryDelayMs);
 					} catch (InterruptedException ie) {
 						Thread.currentThread().interrupt();
-						throw new ApisResourceAccessException("SIGA API call interrupted during retry", ie);
+						throw new SigaUnavailableException("SIGA API call interrupted during retry", ie);
 					}
 				}
 			} catch (Exception e) {
@@ -206,12 +203,15 @@ public class SigaService {
 						LoggerFileConstant.REGISTRATIONID.toString(), registrationId,
 						"SigaService::isVerified():: unexpected error calling SIGA API on attempt " + attempt + ": "
 								+ e.getMessage() + ExceptionUtils.getStackTrace(e));
-				throw new ApisResourceAccessException("SIGA API call failed unexpectedly", e);
+				throw new SigaUnavailableException("SIGA API call failed unexpectedly", e);
 			}
 		}
-		throw lastException != null ? lastException
-				: new ApisResourceAccessException("SIGA API call failed: no attempts were made ("
-						+ "mosip.regproc.demo.dedupe.siga.max-retries=" + sigaMaxRetries + ")");
+		if (lastException != null) {
+			throw new SigaUnavailableException("SIGA API call failed after " + sigaMaxRetries + " attempts: "
+					+ lastException.getMessage(), lastException);
+		}
+		throw new SigaUnavailableException("SIGA API call failed: no attempts were made ("
+				+ "mosip.regproc.demo.dedupe.siga.max-retries=" + sigaMaxRetries + ")");
 	}
 
 	private boolean isNotFound(ApisResourceAccessException e) {

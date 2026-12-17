@@ -1411,6 +1411,10 @@ public enum PlatformErrorMessages {
 	RPR_DEMO_SIGA_RECORD_NOT_FOUND(PlatformConstants.RPR_DEMO_DEDUPE_MODULE + "004",
 			"SIGA Verification Failed. No matching NIP record found, packet paused for manual verification"),
 
+	/** The rpr demo siga service unavailable. */
+	RPR_DEMO_SIGA_SERVICE_UNAVAILABLE(PlatformConstants.RPR_DEMO_DEDUPE_MODULE + "005",
+			"SIGA Verification Failed. SIGA API unavailable after retries, packet paused for manual verification"),
+
 	RPR_SECUREZONE_FAILURE(PlatformConstants.RPR_SECUREZONE_NOTIFICATION_MODULE + "001",
 			"Exception occured in securezone notification stage. Check logs for more info"),
 
