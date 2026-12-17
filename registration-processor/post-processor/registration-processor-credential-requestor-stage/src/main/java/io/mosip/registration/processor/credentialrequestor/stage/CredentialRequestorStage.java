@@ -97,6 +97,7 @@ import java.util.stream.Collectors;
 public class CredentialRequestorStage extends MosipVerticleAPIManager {
 	
 	private static final String STAGE_PROPERTY_PREFIX = "mosip.regproc.credentialrequestor.";
+	private static final String STAGE_NAME = "PrintingStage";
 	private Random sr = null;
 	private static final int max = 999999;
 	private static final int min = 100000;
@@ -206,6 +207,18 @@ public class CredentialRequestorStage extends MosipVerticleAPIManager {
 	@Override
 	protected String getPropertyPrefix() {
 		return STAGE_PROPERTY_PREFIX;
+	}
+
+	/**
+	 * Stored as reg_stage_name. The reprocessor derives the bus address from it via
+	 * MessageBusUtil ("PrintingStage" -> "printing" -> printing-bus-in), so it must match the
+	 * PRINTING_BUS_IN/OUT addresses this stage consumes and sends on. The default (class name)
+	 * would map to credential-requestor-bus-in, which nothing consumes, and reprocessed packets
+	 * would never reach this stage again.
+	 */
+	@Override
+	protected String getStageName() {
+		return STAGE_NAME;
 	}
 
 	/**
