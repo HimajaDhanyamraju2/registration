@@ -40,6 +40,7 @@ import io.mosip.registration.processor.core.spi.restclient.RegistrationProcessor
 import io.mosip.registration.processor.packet.storage.utils.PriorityBasedPacketManagerService;
 import io.mosip.registration.processor.packet.storage.utils.Utilities;
 import io.mosip.registration.processor.stages.demodedupe.SigaService;
+import io.mosip.registration.processor.stages.demodedupe.SigaUnavailableException;
 import io.mosip.registration.processor.stages.dto.SigaRecordDto;
 import io.mosip.registration.processor.stages.dto.SigaResponseDto;
 
@@ -194,7 +195,7 @@ public class SigaServiceTest {
 		verify(restClientService, times(2)).getApi(anyString(), isNull(), any(), any(), eq(SigaResponseDto.class));
 	}
 
-	@Test(expected = ApisResourceAccessException.class)
+	@Test(expected = SigaUnavailableException.class)
 	public void testTransientFailureExhaustsRetriesAndThrows() throws Exception {
 		stubPacketFields("Ledley", "Quintas", "Masculino", "1996-02-22", "Cidadão", "Lisboa");
 		when(restClientService.getApi(anyString(), isNull(), any(), any(), eq(SigaResponseDto.class)))
@@ -216,8 +217,8 @@ public class SigaServiceTest {
 
 		try {
 			sigaService.isVerified(REG_ID, PROCESS);
-			org.junit.Assert.fail("Expected ApisResourceAccessException");
-		} catch (ApisResourceAccessException e) {
+			org.junit.Assert.fail("Expected SigaUnavailableException");
+		} catch (SigaUnavailableException e) {
 			assertEquals(ClassCastException.class, e.getCause().getClass());
 		}
 		verify(restClientService, times(1)).getApi(anyString(), isNull(), any(), any(), eq(SigaResponseDto.class));

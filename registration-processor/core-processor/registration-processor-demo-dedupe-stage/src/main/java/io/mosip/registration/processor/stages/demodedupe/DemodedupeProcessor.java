@@ -444,7 +444,8 @@ public class DemodedupeProcessor {
 
 	/**
 	 * Verifies the applicant against the external SIGA registry before the local demographic
-	 * dedupe check runs. If SIGA reports no matching record (empty response or 404), the
+	 * dedupe check runs. If SIGA reports no matching record (empty response or 404), or the
+	 * SIGA API stays unavailable (unreachable / any other error) after retries, the
 	 * packet is paused so it can be routed to manual verification later, instead of
 	 * proceeding with dedupe.
 	 *
@@ -464,7 +465,19 @@ public class DemodedupeProcessor {
 					registrationId, "DemodedupeProcessor::verifyWithSiga():: packet manually approved after SIGA no-match - skipping SIGA");
 			return true;
 		}
-		boolean recordFound = sigaService.isVerified(registrationId, registrationStatusDto.getRegistrationType());
+		boolean recordFound;
+		boolean sigaUnavailable = false;
+		try {
+			recordFound = sigaService.isVerified(registrationId, registrationStatusDto.getRegistrationType());
+		} catch (SigaUnavailableException e) {
+			// SIGA could not answer (unreachable / any error other than 404) even after retries:
+			// it can't confirm the applicant, so a human verifies instead of auto-reprocessing.
+			regProcLogger.error(LoggerFileConstant.SESSIONID.toString(), LoggerFileConstant.REGISTRATIONID.toString(),
+					registrationId, "DemodedupeProcessor::verifyWithSiga():: SIGA API unavailable after retries, pausing packet for manual verification"
+							+ ExceptionUtils.getStackTrace(e));
+			recordFound = false;
+			sigaUnavailable = true;
+		}
 		// Stored as a packet tag (not just on the message): MosipVerticleManager replaces the
 		// outgoing message's tags with the packet's tags, and the camel route reads this tag to
 		// stop the flow instead of sending the packet to complete-as-rejected (which would
@@ -479,12 +492,17 @@ public class DemodedupeProcessor {
 		object.setIsValid(Boolean.FALSE);
 		registrationStatusDto.setStatusCode(RegistrationStatusCode.PAUSED.name());
 		registrationStatusDto.setLatestTransactionStatusCode(RegistrationTransactionStatusCode.FAILED.toString());
-		registrationStatusDto.setStatusComment(StatusUtil.SIGA_RECORD_NOT_FOUND.getMessage());
-		registrationStatusDto.setSubStatusCode(StatusUtil.SIGA_RECORD_NOT_FOUND.getCode());
-		description.setCode(PlatformErrorMessages.RPR_DEMO_SIGA_RECORD_NOT_FOUND.getCode());
-		description.setMessage(PlatformErrorMessages.RPR_DEMO_SIGA_RECORD_NOT_FOUND.getMessage() + " -- " + registrationId);
-		regProcLogger.info(LoggerFileConstant.SESSIONID.toString(), LoggerFileConstant.REGISTRATIONID.toString(),
-				registrationId, "DemodedupeProcessor::verifyWithSiga():: No matching SIGA record found, pausing packet for manual verification");
+		StatusUtil statusUtil = sigaUnavailable ? StatusUtil.SIGA_SERVICE_UNAVAILABLE : StatusUtil.SIGA_RECORD_NOT_FOUND;
+		PlatformErrorMessages errorMessage = sigaUnavailable ? PlatformErrorMessages.RPR_DEMO_SIGA_SERVICE_UNAVAILABLE
+				: PlatformErrorMessages.RPR_DEMO_SIGA_RECORD_NOT_FOUND;
+		registrationStatusDto.setStatusComment(statusUtil.getMessage());
+		registrationStatusDto.setSubStatusCode(statusUtil.getCode());
+		description.setCode(errorMessage.getCode());
+		description.setMessage(errorMessage.getMessage() + " -- " + registrationId);
+		if (!sigaUnavailable) {
+			regProcLogger.info(LoggerFileConstant.SESSIONID.toString(), LoggerFileConstant.REGISTRATIONID.toString(),
+					registrationId, "DemodedupeProcessor::verifyWithSiga():: No matching SIGA record found, pausing packet for manual verification");
+		}
 		return false;
 	}
 

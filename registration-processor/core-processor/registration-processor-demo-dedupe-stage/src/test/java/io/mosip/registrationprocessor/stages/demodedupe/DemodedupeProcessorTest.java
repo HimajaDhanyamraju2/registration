@@ -61,6 +61,7 @@ import io.mosip.registration.processor.core.exception.ApisResourceAccessExceptio
 import io.mosip.registration.processor.core.exception.PacketManagerException;
 import io.mosip.registration.processor.core.exception.RegistrationProcessorCheckedException;
 import io.mosip.registration.processor.core.exception.util.PlatformErrorMessages;
+import io.mosip.registration.processor.core.status.util.StatusUtil;
 import io.mosip.registration.processor.core.http.ResponseWrapper;
 import io.mosip.registration.processor.core.logger.LogDescription;
 import io.mosip.registration.processor.core.packet.dto.FieldValue;
@@ -89,6 +90,7 @@ import io.mosip.registration.processor.rest.client.audit.dto.AuditResponseDto;
 import io.mosip.registration.processor.stages.demodedupe.DemoDedupe;
 import io.mosip.registration.processor.stages.demodedupe.DemodedupeProcessor;
 import io.mosip.registration.processor.stages.demodedupe.SigaService;
+import io.mosip.registration.processor.stages.demodedupe.SigaUnavailableException;
 import io.mosip.registration.processor.status.code.RegistrationStatusCode;
 import io.mosip.registration.processor.status.code.RegistrationType;
 import io.mosip.registration.processor.status.dao.RegistrationStatusDao;
@@ -979,12 +981,41 @@ public class DemodedupeProcessorTest {
 	}
 
 	/**
-	 * When the SIGA API keeps failing (e.g. network/5xx errors) after retries are exhausted,
-	 * the exception must propagate as a reprocess-able failure, same as any other external
-	 * API resource access failure in this stage.
+	 * When the SIGA API keeps failing (unreachable, 5xx, any error other than 404) after
+	 * retries are exhausted, the packet must be paused for manual verification, same as a
+	 * SIGA no-match, rather than sent for automatic reprocessing.
 	 */
 	@Test
-	public void testDemoDedupeSigaApiFailurePropagatesAsReprocess() throws Exception {
+	public void testDemoDedupeSigaApiUnavailablePausesPacketForManualVerification() throws Exception {
+		when(env.getProperty(DEMODEDUPEENABLE)).thenReturn("true");
+		Mockito.when(utility.getApplicantAge(anyString(), anyString(), any())).thenReturn(20);
+		Mockito.when(registrationStatusService.getRegistrationStatus(any(), any(), any(), any()))
+				.thenReturn(registrationStatusDto);
+		Mockito.when(abisHandlerUtil.getPacketStatus(any())).thenReturn(AbisConstant.PRE_ABIS_IDENTIFICATION);
+		Mockito.when(sigaService.isVerified(any(), any()))
+				.thenThrow(new SigaUnavailableException("SIGA API call failed after 3 attempts"));
+
+		MessageDTO messageDto = demodedupeProcessor.process(dto, stageName);
+
+		assertFalse(messageDto.getIsValid());
+		assertFalse(messageDto.getInternalError());
+		assertEquals(RegistrationStatusCode.PAUSED.name(), registrationStatusDto.getStatusCode());
+		assertEquals(StatusUtil.SIGA_SERVICE_UNAVAILABLE.getCode(), registrationStatusDto.getSubStatusCode());
+		Mockito.verify(demoDedupe, Mockito.never()).performDedupe(anyString());
+		Mockito.verify(registrationStatusService, Mockito.never()).updateRegistrationStatus(any(), any(), any());
+		Mockito.verify(registrationStatusService, Mockito.times(1)).updateRegistrationStatusForWorkflowEngine(
+				registrationStatusDto, PlatformErrorMessages.RPR_DEMO_SIGA_SERVICE_UNAVAILABLE.getCode(),
+				ModuleName.DEMO_DEDUPE.toString());
+		Mockito.verify(packetManagerService).addOrUpdateTags(registrationStatusDto.getRegistrationId(),
+				java.util.Collections.singletonMap("SIGA_VERIFICATION", "PAUSED"));
+	}
+
+	/**
+	 * A non-SIGA API failure during SIGA verification (e.g. packet manager down while reading
+	 * the applicant's fields) is not a SIGA outage and must still go for reprocessing.
+	 */
+	@Test
+	public void testDemoDedupeNonSigaApiFailureDuringSigaCheckPropagatesAsReprocess() throws Exception {
 		when(env.getProperty(DEMODEDUPEENABLE)).thenReturn("true");
 		Mockito.when(utility.getApplicantAge(anyString(), anyString(), any())).thenReturn(20);
 		Mockito.when(registrationStatusService.getRegistrationStatus(any(), any(), any(), any()))
@@ -993,10 +1024,12 @@ public class DemodedupeProcessorTest {
 		Mockito.when(registrationStatusMapperUtil
 				.getStatusCode(RegistrationExceptionTypeCode.APIS_RESOURCE_ACCESS_EXCEPTION)).thenReturn("REPROCESS");
 		Mockito.when(sigaService.isVerified(any(), any()))
-				.thenThrow(new ApisResourceAccessException("SIGA API call failed"));
+				.thenThrow(new ApisResourceAccessException("packet manager unavailable"));
 
 		MessageDTO messageDto = demodedupeProcessor.process(dto, stageName);
 
 		assertTrue(messageDto.getInternalError());
+		assertNotEquals(RegistrationStatusCode.PAUSED.name(), registrationStatusDto.getStatusCode());
+		Mockito.verify(packetManagerService, Mockito.never()).addOrUpdateTags(any(), any());
 	}
 }
